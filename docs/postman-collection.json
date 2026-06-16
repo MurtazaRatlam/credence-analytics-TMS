@@ -1,0 +1,76 @@
+{
+  "info": {
+    "name": "Transaction Management Service",
+    "description": "Credence Analytics assessment — transaction APIs",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3000/api/v1" }
+  ],
+  "item": [
+    {
+      "name": "Create Transaction (Sync)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Idempotency-Key", "value": "{{$guid}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"accountId\": 101,\n  \"amount\": 5000,\n  \"transactionType\": \"DEBIT\"\n}"
+        },
+        "url": "{{baseUrl}}/transactions"
+      }
+    },
+    {
+      "name": "Create Transaction (Async)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "X-Process-Async", "value": "true" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"accountId\": 101,\n  \"amount\": 1000,\n  \"transactionType\": \"CREDIT\"\n}"
+        },
+        "url": "{{baseUrl}}/transactions?async=true"
+      }
+    },
+    {
+      "name": "List Transactions",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/transactions?accountId=101&page=1&limit=20&sortBy=created_at&sortOrder=desc",
+          "host": ["{{baseUrl}}"],
+          "path": ["transactions"],
+          "query": [
+            { "key": "accountId", "value": "101" },
+            { "key": "page", "value": "1" },
+            { "key": "limit", "value": "20" },
+            { "key": "sortBy", "value": "created_at" },
+            { "key": "sortOrder", "value": "desc" },
+            { "key": "transactionType", "value": "DEBIT", "disabled": true },
+            { "key": "status", "value": "SUCCESS", "disabled": true }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Account Summary",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/accounts/101/summary"
+      }
+    },
+    {
+      "name": "Health Check",
+      "request": {
+        "method": "GET",
+        "url": "http://localhost:3000/health"
+      }
+    }
+  ]
+}

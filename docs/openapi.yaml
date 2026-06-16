@@ -1,0 +1,287 @@
+openapi: 3.0.3
+info:
+  title: Transaction Management Service
+  description: API for creating and listing transactions, and fetching account summaries.
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:3000/api/v1
+    description: Local development
+
+paths:
+  /transactions:
+    post:
+      summary: Create a transaction
+      description: |
+        Creates a debit or credit against an account. Sync by default (returns final balance).
+        Pass `?async=true` or header `X-Process-Async: true` for queued processing.
+      operationId: createTransaction
+      parameters:
+        - name: async
+          in: query
+          schema:
+            type: boolean
+            default: false
+          description: If true, enqueue for async processing
+        - name: X-Process-Async
+          in: header
+          schema:
+            type: boolean
+          description: Alternative async trigger
+        - name: Idempotency-Key
+          in: header
+          schema:
+            type: string
+            format: uuid
+          description: Prevents duplicate processing on retry
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTransactionRequest'
+            example:
+              accountId: 101
+              amount: 5000
+              transactionType: DEBIT
+      responses:
+        '201':
+          description: Transaction completed synchronously
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateTransactionResponse'
+              example:
+                transactionId: 121
+                status: SUCCESS
+                updatedBalance: 5000
+        '202':
+          description: Transaction accepted for async processing
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateTransactionResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+    get:
+      summary: List transactions
+      description: Paginated transaction list with optional filters and sorting.
+      operationId: listTransactions
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+            minimum: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+            minimum: 1
+            maximum: 100
+        - name: accountId
+          in: query
+          schema:
+            type: integer
+        - name: transactionType
+          in: query
+          schema:
+            type: string
+            enum: [DEBIT, CREDIT]
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [PENDING, SUCCESS, FAILED]
+        - name: fromDate
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: toDate
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: sortBy
+          in: query
+          schema:
+            type: string
+            enum: [created_at, amount]
+            default: created_at
+        - name: sortOrder
+          in: query
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: desc
+      responses:
+        '200':
+          description: Paginated transaction list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedTransactions'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /accounts/{accountId}/summary:
+    get:
+      summary: Get account summary
+      operationId: getAccountSummary
+      parameters:
+        - name: accountId
+          in: path
+          required: true
+          schema:
+            type: integer
+          example: 101
+      responses:
+        '200':
+          description: Account summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountSummary'
+              example:
+                accountId: 101
+                currentBalance: 10000
+                totalCredit: 50000
+                totalDebit: 40000
+                transactionCount: 120
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+components:
+  schemas:
+    CreateTransactionRequest:
+      type: object
+      required: [accountId, amount, transactionType]
+      properties:
+        accountId:
+          type: integer
+          example: 101
+        amount:
+          type: number
+          format: decimal
+          minimum: 0.01
+          example: 5000
+        transactionType:
+          type: string
+          enum: [DEBIT, CREDIT]
+
+    CreateTransactionResponse:
+      type: object
+      properties:
+        transactionId:
+          type: integer
+        status:
+          type: string
+          enum: [PENDING, SUCCESS, FAILED]
+        updatedBalance:
+          type: number
+          format: decimal
+
+    TransactionRecord:
+      type: object
+      properties:
+        transactionId:
+          type: integer
+        accountId:
+          type: integer
+        amount:
+          type: number
+        transactionType:
+          type: string
+          enum: [DEBIT, CREDIT]
+        status:
+          type: string
+          enum: [PENDING, SUCCESS, FAILED]
+        createdAt:
+          type: string
+          format: date-time
+
+    PaginatedTransactions:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/TransactionRecord'
+        pagination:
+          type: object
+          properties:
+            page:
+              type: integer
+            limit:
+              type: integer
+            totalRecords:
+              type: integer
+
+    AccountSummary:
+      type: object
+      properties:
+        accountId:
+          type: integer
+        currentBalance:
+          type: number
+        totalCredit:
+          type: number
+        totalDebit:
+          type: number
+        transactionCount:
+          type: integer
+
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+        code:
+          type: string
+
+  responses:
+    BadRequest:
+      description: Invalid input
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error: amount must be a positive number
+            code: INVALID_AMOUNT
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error: Account 999 not found
+            code: ACCOUNT_NOT_FOUND
+    Conflict:
+      description: Business rule violation
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error: Insufficient balance
+            code: INSUFFICIENT_FUNDS
+    InternalError:
+      description: Server error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
